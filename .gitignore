@@ -1,0 +1,4 @@
+build*/
+demo/frames/
+.vs/
+__pycache__/

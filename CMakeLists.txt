@@ -1,0 +1,58 @@
+cmake_minimum_required(VERSION 3.28)
+project(PR3_Mechanics LANGUAGES CXX)
+option(PR3_GUI "Build the SFML GUI for Windows" ON)
+option(PR3_FETCH_SFML "Download SFML if no installation or local source is available" ON)
+
+function(pr3_target target)
+    target_compile_features(${target} PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
+
+add_executable(pr3_verify verify.cpp)
+pr3_target(pr3_verify)
+enable_testing()
+add_test(NAME pr3_physics COMMAND pr3_verify)
+
+if(PR3_GUI)
+    if(NOT WIN32)
+        message(FATAL_ERROR "The SFML/OpenGL demo targets Windows. Use -DPR3_GUI=OFF for the portable physics tests.")
+    endif()
+    find_package(SFML 3.0.2 CONFIG QUIET COMPONENTS Window System)
+    if(NOT TARGET SFML::Window)
+        include(FetchContent)
+        set(SFML_BUILD_GRAPHICS OFF CACHE BOOL "" FORCE)
+        set(SFML_BUILD_AUDIO OFF CACHE BOOL "" FORCE)
+        set(SFML_BUILD_NETWORK OFF CACHE BOOL "" FORCE)
+        set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+        set(pr3_archive "${CMAKE_CURRENT_SOURCE_DIR}/vendor/SFML-3.0.2-sources.zip")
+        if(EXISTS "${pr3_archive}")
+            set(pr3_url "${pr3_archive}")
+        elseif(PR3_FETCH_SFML OR FETCHCONTENT_SOURCE_DIR_SFML)
+            set(pr3_url "https://www.sfml-dev.org/files/SFML-3.0.2-sources.zip")
+        else()
+            message(FATAL_ERROR "Specify SFML_DIR or provide vendor/SFML-3.0.2-sources.zip")
+        endif()
+        FetchContent_Declare(SFML
+            URL "${pr3_url}"
+            URL_HASH SHA256=3c8467414cf634c32419973b22faefcb8b30002f908b77fb658692e9a580a907
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+        FetchContent_MakeAvailable(SFML)
+    endif()
+    find_package(OpenGL REQUIRED)
+    add_executable(pr3_sim main.cpp physics.hpp)
+    pr3_target(pr3_sim)
+    target_link_libraries(pr3_sim PRIVATE SFML::Window SFML::System OpenGL::GL gdi32)
+    get_target_property(sfml_type SFML::Window TYPE)
+    if(sfml_type STREQUAL "SHARED_LIBRARY")
+        add_custom_command(TARGET pr3_sim POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    $<TARGET_RUNTIME_DLLS:pr3_sim> $<TARGET_FILE_DIR:pr3_sim>
+            COMMAND_EXPAND_LISTS VERBATIM)
+    endif()
+endif()
+
+set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT pr3_sim)
